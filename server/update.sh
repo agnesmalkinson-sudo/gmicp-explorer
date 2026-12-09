@@ -5,4 +5,4 @@ set -e
 git -C /opt/gmicp/prod pull --ff-only
 git -C /opt/gmicp/staging pull --ff-only
 cd /opt/gmicp/prod/server
-docker compose up -d --build
+sudo docker compose up -d --build
