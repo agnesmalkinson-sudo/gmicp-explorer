@@ -1,7 +1,7 @@
 FROM rocker/shiny:4.6.1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libcurl4-openssl-dev libssl-dev libxml2-dev \
+ && apt-get install -y --no-install-recommends curl ca-certificates libcurl4-openssl-dev libssl-dev libxml2-dev \
  && rm -rf /var/lib/apt/lists/*
 
 RUN install2.r --error --skipinstalled bsicons highcharter dplyr tidyr stringr readxl
