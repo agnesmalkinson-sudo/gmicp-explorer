@@ -230,6 +230,7 @@ mod_countries_server <- function(id, data, all_countries, all_sectors, all_years
               "Stacked by sector, so you can see both the overall trend and its composition. Data points are ",
               "shown every 4 years through 2000, every 2 years from 2002–2010, and every year from 2011 on. Where ",
               "a sector is missing a shown year, the nearest year within ±2 years is used and marked with an asterisk (*) in the tooltip."),
+            div(class = "panel-toolbar", uiOutput(ns("rev_sector_pick_ui"))),
             highchartOutput(ns("chart_sector_time"), height = "460px"),
             uiOutput(ns("sector_time_fill_caption")),
             downloadButton(ns("dl_sector_time"), "Download chart data (CSV)", class = "dl-btn")
@@ -238,7 +239,8 @@ mod_countries_server <- function(id, data, all_countries, all_sectors, all_years
             h3(class = "panel-title", "Top companies"),
             div(class = "panel-toolbar",
               selectInput(ns("top_n"), "Show top", choices = c(5, 10, 20, 50), selected = 20, width = "110px"),
-              uiOutput(ns("companies_year_ui"))
+              uiOutput(ns("companies_year_ui")),
+              uiOutput(ns("top_sector_pick_ui"))
             ),
             uiOutput(ns("chart_companies_ui")),
             downloadButton(ns("dl_companies"), "Download chart data (CSV)", class = "dl-btn")
@@ -386,10 +388,22 @@ mod_countries_server <- function(id, data, all_countries, all_sectors, all_years
 
     # --- Single mode: revenue by sector over time ---
 
+    # Rows for the chart before its own "Sectors" dropdown is applied (which is
+    # also where that dropdown's choices come from).
+    sector_time_base <- reactive({
+      req(!is_compare(), length(selection()) == 1)
+      apply_filters(data$revenue, selection_countries(), sector_sel(), gf$years())
+    })
+
+    output$rev_sector_pick_ui <- renderUI({
+      chart_pick_ui(ns("rev_sector_pick"), "Sectors", sort(unique(sector_time_base()$Sector)),
+                    isolate(input$rev_sector_pick))
+    })
+
     sector_time_agg <- reactive({
       req(!is_compare(), length(selection()) == 1)
       rc <- rev_col()
-      d <- apply_filters(data$revenue, selection_countries(), sector_sel(), gf$years())
+      d <- narrow_to_picks(sector_time_base(), "Sector", input$rev_sector_pick)
       req(nrow(d) > 0)
       raw <- d %>% group_by(Year, Sector) %>% summarise(value = sum(.data[[rc]], na.rm = TRUE), .groups = "drop")
       names(raw)[names(raw) == "value"] <- rc
@@ -440,14 +454,21 @@ mod_countries_server <- function(id, data, all_countries, all_sectors, all_years
 
     # --- Single mode: top companies ---
 
-    companies_filtered <- reactive({
+    companies_base <- reactive({
       req(!is_compare(), length(selection()) == 1)
       d <- apply_filters(data$unified, selection_countries(), sector_sel(), gf$years())
       d[!is.na(d$parent) & d$parent != "nan" & d$parent != "" & !d$is_aggregate, , drop = FALSE]
     })
 
+    output$top_sector_pick_ui <- renderUI({
+      chart_pick_ui(ns("top_sector_pick"), "Sectors", sort(unique(companies_base()$Sector)),
+                    isolate(input$top_sector_pick))
+    })
+
+    companies_filtered <- reactive(narrow_to_picks(companies_base(), "Sector", input$top_sector_pick))
+
     output$companies_year_ui <- renderUI({
-      yrs <- sort(unique(companies_filtered()$Year), decreasing = TRUE)
+      yrs <- sort(unique(companies_base()$Year), decreasing = TRUE)
       req(length(yrs) > 0)
       default <- if (DEFAULT_SNAPSHOT_YEAR %in% yrs) DEFAULT_SNAPSHOT_YEAR else yrs[1]
       selectInput(ns("companies_year"), "Year", choices = yrs, selected = default, width = "140px")
