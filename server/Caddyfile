@@ -1,0 +1,7 @@
+{$PROD_HOST} {
+	reverse_proxy prod:3838
+}
+
+{$STAGING_HOST} {
+	reverse_proxy staging:3838
+}
