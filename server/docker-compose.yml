@@ -1,0 +1,28 @@
+services:
+  prod:
+    build:
+      context: ..            # checkout of the master branch
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+
+  staging:
+    build:
+      context: ../../staging # second checkout, on the staging branch
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+
+  caddy:                     # handles HTTPS certificates and routing
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PROD_HOST: ${PROD_HOST}
+      STAGING_HOST: ${STAGING_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  caddy_data:
