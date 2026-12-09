@@ -30,7 +30,8 @@ mod_companies_ui <- function(id) {
         checkboxInput(ns("exclude_others"), "Exclude 'Others' aggregate rows", value = TRUE),
         checkboxInput(ns("compare_years"), "Compare years", value = FALSE),
         uiOutput(ns("stack_by_ui")),
-        uiOutput(ns("leader_year_ui"))
+        uiOutput(ns("leader_year_ui")),
+        uiOutput(ns("leader_pick_ui"))
       ),
       uiOutput(ns("chart_leaders_ui")),
       downloadButton(ns("dl_leaders"), "Download chart data (CSV)", class = "dl-btn")
@@ -115,6 +116,34 @@ mod_companies_server <- function(id, data, all_countries, all_sectors, all_years
       d[!is.na(d$parent) & d$parent != "nan" & d$parent != "", , drop = FALSE]
     })
 
+    # The leaderboard's own dropdown narrows by whatever the bars are NOT split
+    # by: bars stacked by country -> pick sectors; stacked by sector -> pick
+    # countries. Narrowed to one country (stacked by sector) or comparing years,
+    # it is the sector dropdown.
+    leaders_pick_by <- reactive({
+      if (length(profile_country()) == 0 && !isTRUE(input$compare_years) &&
+          identical(input$worldwide_stack_by, "Sector")) "Country" else "Sector"
+    })
+
+    output$leader_pick_ui <- renderUI({
+      by <- leaders_pick_by()
+      if (by == "Country") {
+        chart_pick_ui(ns("leader_country_pick"), "Countries", sort(unique(base_filtered()$Country)),
+                      isolate(input$leader_country_pick), all_label = "All countries")
+      } else {
+        chart_pick_ui(ns("leader_sector_pick"), "Sectors", sort(unique(base_filtered()$Sector)),
+                      isolate(input$leader_sector_pick))
+      }
+    })
+
+    # base_filtered() with the leaderboard's own dropdown applied (only the one
+    # currently shown -- a leftover pick from the other mode must not apply).
+    leaders_data <- reactive({
+      d <- base_filtered()
+      if (leaders_pick_by() == "Country") narrow_to_picks(d, "Country", input$leader_country_pick)
+      else narrow_to_picks(d, "Sector", input$leader_sector_pick)
+    })
+
     # Same shape as base_filtered() above (and now the same country source
     # too), used only by the profile's Rank chart -- kept separate because it
     # always excludes "Others" aggregate rows, with no toggle of its own the
@@ -145,7 +174,7 @@ mod_companies_server <- function(id, data, all_countries, all_sectors, all_years
       if (isTRUE(input$compare_years)) {
         req(length(input$leader_years) >= 2)
         yrs_sel <- sort(as.numeric(input$leader_years))
-        s <- base_filtered()[base_filtered()$Year %in% yrs_sel, , drop = FALSE]
+        s <- leaders_data()[leaders_data()$Year %in% yrs_sel, , drop = FALSE]
         s <- s[!is.na(s[[rc]]), , drop = FALSE]
         validate(need(nrow(s) > 0, "No company revenue data for the selected years."))
         top_parents <- s %>% group_by(parent) %>% summarise(t = sum(.data[[rc]], na.rm = TRUE)) %>%
@@ -157,7 +186,7 @@ mod_companies_server <- function(id, data, all_countries, all_sectors, all_years
              stack_values = as.character(yrs_sel), stacked = FALSE)
       } else {
         req(input$leader_year)
-        s <- base_filtered()[base_filtered()$Year == as.numeric(input$leader_year), , drop = FALSE]
+        s <- leaders_data()[leaders_data()$Year == as.numeric(input$leader_year), , drop = FALSE]
         s <- s[!is.na(s[[rc]]), , drop = FALSE]
         validate(need(nrow(s) > 0, paste0("No company revenue data for ", input$leader_year, ".")))
         top_parents <- s %>% group_by(parent) %>% summarise(t = sum(.data[[rc]], na.rm = TRUE)) %>%
